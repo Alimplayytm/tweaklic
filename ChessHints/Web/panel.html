@@ -27,16 +27,17 @@ textarea{width:100%;height:64px;background:#1a261f;color:#e4ebe8;border:1px soli
 </div>
 <div id="status" role="status">Ожидание доски…</div>
 <small id="adapter"></small>
+<div><small id="sideStatus"></small></div>
 <div id="preview"></div>
 <div class="row"><span id="move">—</span><span id="score">—</span></div>
 <div id="stats">Глубина — · узлов/с —</div>
 <div id="board" aria-label="Текущая позиция"></div>
 <details><summary>Настройки</summary>
-<div class="row"><label>Режим <select id="mode"><option value="preview">Предварительный</option><option value="turn">Реальная очередь</option></select></label></div>
-<div class="row"><label>Моя сторона <select id="side"><option value="auto">По перевороту доски</option><option value="w">Белые</option><option value="b">Чёрные</option></select></label></div>
+<div class="row"><label>Режим <select id="mode"><option value="turn">Мой ход</option><option value="preview">Предварительный</option></select></label></div>
+<div class="row"><label>Моя сторона <select id="side"><option value="auto">Базовая сторона доски</option><option value="w">Белые</option><option value="b">Чёрные</option></select></label></div>
 <div class="row"><label>Глубина <input id="depth" type="number" min="5" max="20" value="14" style="width:65px"></label>
 <label>Elo <input id="elo" type="number" min="1320" max="3190" placeholder="макс." style="width:85px"></label></div>
-<small>Elo — ограничение движка, не гарантия силы. Поиск до 15 секунд. Автоцвет по ориентации может ошибаться при ручном перевороте.</small>
+<small>Elo — ограничение движка, не гарантия силы. Поиск до 15 секунд. Автоцвет берётся из базовой перспективы, ориентация — отдельно. Для наблюдения или нестандартных экранов выберите свой цвет вручную.</small>
 <div class="row"><label><input id="auto" type="checkbox" checked>Читать доску приложения</label></div>
 <textarea id="fen" aria-label="Полный FEN" placeholder="Полный FEN (6 полей)"></textarea>
 <button id="apply">Применить FEN</button>

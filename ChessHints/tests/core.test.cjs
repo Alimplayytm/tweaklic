@@ -13,7 +13,8 @@ test('actual and preview are separate; EP is removed only from preview', () => {
   assert.equal(preview.actual, fen);
   assert.equal(preview.fen.split(' ')[1], 'b');
   assert.equal(preview.fen.split(' ')[3], '-');
-  assert.equal(core.position(Chess, fen, 'turn', 'b').fen, fen);
+  assert.equal(core.position(Chess, fen, 'turn', 'b'), null);
+  assert.equal(core.position(Chess, fen, 'turn', 'w').fen, fen);
 });
 
 test('check and terminal positions have no hypothetical preview', () => {
@@ -90,4 +91,43 @@ test('native transport routes UCI and ignores closed-session output', () => {
   transport.postMessage('go depth 8');
   assert.equal(sent.at(-1).type, 'uciClose');
   assert.deepEqual(received, ['uciok']);
+});
+
+test('player side is separate from rotation; explicit color wins', () => {
+  const board = new Chess();
+  assert.equal(core.playerSide('auto', { playerSide: 'b', flipped: false }, board, true), 'b');
+  assert.equal(core.playerSide('auto', { playerSide: 'w', flipped: true }, board, true), 'w');
+  assert.equal(core.playerSide('b', { playerSide: 'w', flipped: false }, board, true), 'b');
+  assert.equal(core.playerSide('auto', { playerSide: 'b' }, board, false), 'w');
+});
+
+test('mini-board rotation preserves absolute UCI coordinates', () => {
+  assert.equal(core.displaySquare(0, false).square, 'a8');
+  assert.equal(core.displaySquare(63, false).square, 'h1');
+  assert.equal(core.displaySquare(0, true).square, 'h1');
+  assert.equal(core.displaySquare(63, true).square, 'a8');
+  assert.equal(core.displaySquare(61, true).square, 'c8');
+  assert.equal(core.displaySquare(34, true).square, 'f5');
+});
+
+test('screenshot regression: black player never analyses white Qxf7 preview', () => {
+  const board = new Chess();
+  for (const move of ['e4', 'e5', 'Qf3', 'Nf6', 'Bc4', 'd6', 'g4']) board.move(move);
+  const player = core.playerSide('auto', { playerSide: 'b', flipped: true }, board, true);
+  const position = core.position(Chess, board.fen(), 'preview', player);
+  assert.equal(position.player, 'b');
+  assert.equal(position.preview, false);
+  assert.equal(new Chess(position.fen).turn(), 'b');
+  assert.equal(core.legalMove(Chess, position.fen, 'f3f7'), null);
+  board.move('Nc6');
+  assert.equal(core.position(Chess, board.fen(), 'turn', 'b'), null);
+  const preview = core.position(Chess, board.fen(), 'preview', 'b');
+  assert.equal(preview.player, 'b');
+  assert.equal(new Chess(preview.fen).turn(), 'b');
+  assert.equal(core.legalMove(Chess, preview.fen, 'f3f7'), null);
+  for (const move of ['g5', 'Nb4', 'gxf6', 'gxf6', 'Qxf6', 'a6']) board.move(move);
+  const queenScreenshot = core.position(Chess, board.fen(), 'preview', 'b');
+  assert.equal(queenScreenshot.player, 'b');
+  assert.equal(new Chess(queenScreenshot.fen).turn(), 'b');
+  assert.equal(core.legalMove(Chess, queenScreenshot.fen, 'f6f7'), null);
 });

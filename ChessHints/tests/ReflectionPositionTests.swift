@@ -16,6 +16,13 @@ struct Position {
     var halfmoveClock: Int32 = 0
     var fullmoveNumber: UInt32 = 1
 }
+struct BoardVisual { let perspective: Color }
+struct GameState { let perspective: Color }
+struct BoardFixture {
+    let isFlipped: Bool
+    let boardView: BoardVisual
+    let currentGameState: GameState
+}
 
 @main
 struct ReflectionTests {
@@ -57,6 +64,20 @@ struct ReflectionTests {
         expectFailure(position)
         position.pieces = [kings[0]]
         expectFailure(position)
+        // Regression: black-at-bottom with isFlipped == false was read as white.
+        let black = BoardFixture(isFlipped: false, boardView: BoardVisual(perspective: .black),
+                                 currentGameState: GameState(perspective: .black))
+        let blackSides = try CHPositionReader.boardSides(black)
+        precondition(blackSides.blackAtBottom && blackSides.playerSide == "b")
+        let white = BoardFixture(isFlipped: false, boardView: BoardVisual(perspective: .white),
+                                 currentGameState: GameState(perspective: .white))
+        let whiteSides = try CHPositionReader.boardSides(white)
+        precondition(!whiteSides.blackAtBottom && whiteSides.playerSide == "w")
+        // A manual visual flip must not silently switch the player's side.
+        let flippedBlack = BoardFixture(isFlipped: true, boardView: BoardVisual(perspective: .white),
+                                        currentGameState: GameState(perspective: .black))
+        let flippedSides = try CHPositionReader.boardSides(flippedBlack)
+        precondition(!flippedSides.blackAtBottom && flippedSides.playerSide == "b")
         print("Swift reflection FEN fixtures: all passed (castling, EP, counters, color, rejection)")
     }
 

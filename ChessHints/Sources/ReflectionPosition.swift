@@ -79,6 +79,16 @@ enum CHPositionReader {
         }
     }
 
+    static func boardSides(_ board: Any) throws -> (blackAtBottom: Bool, playerSide: String) {
+        // isFlipped is a manual flip relative to a configured perspective.
+        // It is NOT the rendered black-at-bottom flag.
+        let renderedBoard = try required(board, "boardView")
+        let renderedSide = try side(required(renderedBoard, "perspective"))
+        let state = try required(board, "currentGameState")
+        let configuredSide = try side(required(state, "perspective"))
+        return (renderedSide == "b", configuredSide)
+    }
+
     static func square(_ value: Any) throws -> String {
         let name = try enumCase(value)
         let bytes = Array(name.utf8)

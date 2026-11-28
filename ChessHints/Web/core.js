@@ -5,15 +5,29 @@ const HintsCore = (() => {
   function position(Chess, fen, mode, player) {
     const actual = new Chess(fen);
     if (actual.isGameOver()) return null;
-    if (mode === 'turn' || actual.turn() === player) {
-      return { actual: actual.fen(), fen: actual.fen(), preview: false };
+    if (mode === 'turn' && actual.turn() !== player) return null;
+    if (actual.turn() === player) {
+      return { actual: actual.fen(), fen: actual.fen(), preview: false, player };
     }
     if (actual.isCheck()) return null;
     const fields = actual.fen().split(' ');
     fields[1] = player;
     fields[3] = '-';
     const hypothetical = new Chess(fields.join(' '));
-    return { actual: actual.fen(), fen: hypothetical.fen(), preview: true };
+    return { actual: actual.fen(), fen: hypothetical.fen(), preview: true, player };
+  }
+
+  function playerSide(selection, snapshot, actual, automatic) {
+    if (selection === 'w' || selection === 'b') return selection;
+    if (!automatic) return actual.turn();
+    if (snapshot?.playerSide === 'w' || snapshot?.playerSide === 'b') return snapshot.playerSide;
+    return snapshot?.flipped ? 'b' : 'w';
+  }
+
+  function displaySquare(index, blackAtBottom) {
+    if (!Number.isInteger(index) || index < 0 || index > 63) throw Error('Invalid display index');
+    const normal = blackAtBottom ? 63 - index : index;
+    return { normal, square: `${'abcdefgh'[normal % 8]}${8 - Math.floor(normal / 8)}` };
   }
 
   function legalMove(Chess, fen, uci) {
@@ -166,6 +180,6 @@ const HintsCore = (() => {
       this.onError(message);
     }
   }
-  return { position, legalMove, info, Engine, NativeTransport };
+  return { position, playerSide, displaySquare, legalMove, info, Engine, NativeTransport };
 })();
 if (typeof module !== 'undefined') module.exports = HintsCore;

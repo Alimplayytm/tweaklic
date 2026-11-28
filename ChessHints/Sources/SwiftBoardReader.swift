@@ -8,10 +8,10 @@ final class CHSwiftBoardReader: NSObject {
             let state = try CHPositionReader.required(board, "currentGameState")
             let position = try CHPositionReader.required(state, "position")
             let fen = try CHPositionReader.fen(position)
-            guard let flipped = CHPositionReader.field(board, "isFlipped") as? Bool,
-                  let squares = CHPositionReader.field(board, "boardView") as? UIView else {
+            guard let squares = CHPositionReader.field(board, "boardView") as? UIView else {
                 throw CHPositionReader.Failure.incompatible("Не найдены ориентация/границы SwiftChessBoard")
             }
+            let sides = try CHPositionReader.boardSides(board)
             var busy = false
             if let pieces = CHPositionReader.field(board, "piecesOverlayView") {
                 busy = CHPositionReader.field(pieces, "draggingPiece") != nil
@@ -26,8 +26,8 @@ final class CHSwiftBoardReader: NSObject {
                     }
                 }
             }
-            return ["fen": fen, "flipped": flipped, "geometry": squares, "busy": busy,
-                    "adapter": "SwiftChessBoard v2"]
+            return ["fen": fen, "flipped": sides.blackAtBottom, "playerSide": sides.playerSide,
+                    "geometry": squares, "busy": busy, "adapter": "SwiftChessBoard v4"]
         } catch {
             return ["status": "SwiftChessBoard: \(error)"]
         }

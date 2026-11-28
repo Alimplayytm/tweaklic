@@ -5,6 +5,7 @@
 #import <math.h>
 #import <string.h>
 #import "NativeStockfish.h"
+#include "BoardGeometry.h"
 
 // No Substrate, private entitlements, code patching or app-engine interference.
 // These signatures were recovered from Chess 4.10.40 (25015).
@@ -96,6 +97,7 @@ static BOOL CHIsModernBoard(UIView *view) {
 @property(nonatomic, copy) NSString *lastSnapshot;
 @property(nonatomic, copy) NSString *move;
 @property(nonatomic, copy) NSString *moveFEN;
+@property(nonatomic, copy) NSString *detectedSide;
 @property(nonatomic) BOOL loaded;
 @property(nonatomic) BOOL expanded;
 @property(nonatomic) BOOL flipped;
@@ -196,7 +198,7 @@ static BOOL CHIsModernBoard(UIView *view) {
     self.panel.hidden = YES;
     [self.overlay addSubview:self.panel];
     UILabel *handle = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, self.panel.bounds.size.width, 30)];
-    handle.text = @"Chess Hints v3  ·  перетащить";
+    handle.text = @"Chess Hints v4  ·  перетащить";
     handle.textAlignment = NSTextAlignmentCenter;
     handle.textColor = UIColor.whiteColor;
     handle.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
@@ -295,14 +297,18 @@ static BOOL CHIsModernBoard(UIView *view) {
     UIView *geometry = best;
     NSString *status = @"Нет поддерживаемой доски. Можно ввести FEN вручную.";
     self.draggingBoard = NO;
+    self.detectedSide = nil;
     @try {
         if (best && CHIsModernBoard(best)) {
             NSDictionary *snapshot = [CHSwiftBoardReader snapshotForBoard:best];
             if ([snapshot[@"fen"] isKindOfClass:NSString.class]) fen = snapshot[@"fen"];
             self.flipped = [snapshot[@"flipped"] boolValue];
+            if ([snapshot[@"playerSide"] isKindOfClass:NSString.class]) {
+                self.detectedSide = snapshot[@"playerSide"];
+            }
             self.draggingBoard = [snapshot[@"busy"] boolValue];
             if ([snapshot[@"geometry"] isKindOfClass:UIView.class]) geometry = snapshot[@"geometry"];
-            adapter = snapshot[@"adapter"] ?: @"SwiftChessBoard v2";
+            adapter = snapshot[@"adapter"] ?: @"SwiftChessBoard v4";
             status = snapshot[@"status"] ?: @"Ожидание окончания анимации SwiftChessBoard…";
             if (self.draggingBoard) fen = nil;
         } else if (best && !CHBool(best, @"is960")) {
@@ -330,7 +336,8 @@ static BOOL CHIsModernBoard(UIView *view) {
     BOOL stable = fen && [self.candidate isEqual:key];
     self.candidate = key;
     NSDictionary *snapshot = stable
-        ? @{@"fen": fen, @"source": key, @"flipped": @(self.flipped), @"adapter": adapter}
+        ? @{@"fen": fen, @"source": key, @"flipped": @(self.flipped), @"adapter": adapter,
+            @"playerSide": self.detectedSide ?: (self.flipped ? @"b" : @"w")}
         : @{@"fen": NSNull.null, @"status": fen ? @"Проверка позиции…" : status,
             @"adapter": adapter};
     NSData *data = [NSJSONSerialization dataWithJSONObject:snapshot options:0 error:nil];
@@ -355,16 +362,15 @@ static BOOL CHIsModernBoard(UIView *view) {
     CGRect rect = [self.geometry convertRect:self.geometry.bounds toView:self.overlay];
     CGPoint points[2];
     for (NSUInteger i = 0; i < 2; i++) {
-        int file = [self.move characterAtIndex:i * 2] - 'a';
-        int rank = [self.move characterAtIndex:i * 2 + 1] - '1';
-        if (file < 0 || file > 7 || rank < 0 || rank > 7) {
+        int column, row;
+        if (!CHGridCoordinates([self.move characterAtIndex:i * 2],
+                               [self.move characterAtIndex:i * 2 + 1],
+                               self.flipped, &column, &row)) {
             [self clearHighlights];
             return;
         }
-        CGFloat x = self.flipped ? 7 - file : file;
-        CGFloat y = self.flipped ? rank : 7 - rank;
-        points[i] = CGPointMake(rect.origin.x + (x + 0.5) * rect.size.width / 8,
-                                rect.origin.y + (y + 0.5) * rect.size.height / 8);
+        points[i] = CGPointMake(rect.origin.x + (column + 0.5) * rect.size.width / 8,
+                                rect.origin.y + (row + 0.5) * rect.size.height / 8);
     }
     CGFloat width = rect.size.width / 8, height = rect.size.height / 8;
     CGRect from = CGRectMake(points[0].x - width / 2 + 2, points[0].y - height / 2 + 2,

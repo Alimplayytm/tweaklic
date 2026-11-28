@@ -1,4 +1,5 @@
 #include "../Sources/StockfishAPI.h"
+#include "../Sources/BoardGeometry.h"
 #include <chrono>
 #include <condition_variable>
 #include <iostream>
@@ -30,6 +31,17 @@ static bool wait(Results &r, const std::string &prefix, int seconds) {
     });
 }
 int main() {
+    const auto grid = [](char file, char rank, bool black, int col, int row) {
+        int actualCol = -1, actualRow = -1;
+        if (!CHGridCoordinates(file, rank, black, &actualCol, &actualRow) ||
+            actualCol != col || actualRow != row) throw std::runtime_error("Wrong board geometry");
+    };
+    grid('a', '1', false, 0, 7);
+    grid('h', '8', false, 7, 0);
+    grid('h', '1', true, 0, 0);
+    grid('a', '8', true, 7, 7);
+    grid('c', '8', true, 5, 7);
+    grid('f', '5', true, 2, 4);
     Results results;
     CHSFEngine *engine = CHSFCreate(receive, &results);
     if (!engine) throw std::runtime_error("Engine initialization failed");

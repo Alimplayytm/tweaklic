@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 const Chess = ChessModule.Chess;
 const native = body => window.webkit?.messageHandlers?.hints?.postMessage(body);
 let running = false, foreground = true, actual = null, searched = null;
-let generation = 0, source = null, miniFlipped = false, lastMove = null, model = null;
+let generation = 0, source = null, miniFlipOverride = false, lastMove = null, model = null;
 let assets = null;
 const pieces = {
   w: { p: '♙', n: '♘', b: '♗', r: '♖', q: '♕', k: '♔' },
@@ -42,11 +42,11 @@ function renderBoard() {
   board.replaceChildren();
   if (!actual) return;
   const squares = actual.board().flat();
+  const flipped = Boolean($('auto').checked && model?.flipped) !== miniFlipOverride;
   for (let index = 0; index < 64; index++) {
-    const normal = miniFlipped ? 63 - index : index;
+    const { normal, square } = HintsCore.displaySquare(index, flipped);
     const piece = squares[normal];
     const file = normal % 8, rank = 8 - Math.floor(normal / 8);
-    const square = `${'abcdefgh'[file]}${rank}`;
     const cell = document.createElement('div');
     cell.className = `square${(file + rank) % 2 === 0 ? ' dark' : ''}`;
     if (piece?.color === 'w') cell.classList.add('piece-white');
@@ -64,12 +64,16 @@ function invalidate() {
 function analyse() {
   invalidate();
   if (!running || !foreground || !actual) return;
-  const player = $('side').value === 'auto' ? (model?.flipped ? 'b' : 'w') : $('side').value;
+  const player = HintsCore.playerSide($('side').value, model, actual, $('auto').checked);
+  const color = side => side === 'b' ? 'чёрные' : 'белые';
+  $('sideStatus').textContent = `Моя сторона: ${color(player)} · очередь: ${color(actual.turn())}`;
   let position;
   try { position = HintsCore.position(Chess, actual.fen(), $('mode').value, player); }
   catch (error) { $('status').textContent = `Недопустимая позиция: ${error.message}`; return; }
   if (!position) {
-    $('status').textContent = 'Нет подсказки: партия завершена или соперник под шахом.';
+    $('status').textContent = $('mode').value === 'turn' && actual.turn() !== player
+      ? 'Ход соперника. Подсказка за вашу сторону появится после его хода.'
+      : 'Нет подсказки: партия завершена или соперник под шахом.';
     return;
   }
   searched = position;
@@ -100,7 +104,7 @@ function analyse() {
 }
 function showMove(uci, position) {
   const move = HintsCore.legalMove(Chess, position.fen, uci);
-  if (!move) return false;
+  if (!move || move.color !== position.player) return false;
   lastMove = move;
   $('move').textContent = `${move.san} · ${uci}`;
   renderBoard();
@@ -128,7 +132,7 @@ window.ChessHints = {
     model = snapshot;
     $('adapter').textContent = snapshot.adapter || '';
     if (!$('auto').checked) return;
-    const key = snapshot.fen ? `${snapshot.source}|${snapshot.flipped}` : null;
+    const key = snapshot.fen ? `${snapshot.source}|${snapshot.flipped}|${snapshot.playerSide}` : null;
     if (key && key === source) return;
     source = key;
     if (snapshot.fen) {
@@ -160,7 +164,7 @@ $('run').onclick = () => {
 };
 $('retry').onclick = () => { engine.dispose(); analyse(); };
 $('close').onclick = () => native({ type: 'close' });
-$('flip').onclick = () => { miniFlipped = !miniFlipped; renderBoard(); };
+$('flip').onclick = () => { miniFlipOverride = !miniFlipOverride; renderBoard(); };
 $('apply').onclick = () => {
   $('auto').checked = false;
   source = null;
