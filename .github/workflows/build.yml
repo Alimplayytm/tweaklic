@@ -1,0 +1,80 @@
+name: Build ChessHints
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chesshints-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: iOS ARM64 library and offline resources
+    runs-on: macos-15
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ChessHints
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Show selected Xcode and iOS SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Build ARM64 library and verified offline assets
+        run: make
+
+      - name: Test chess rules and search lifecycle
+        run: node --test tests/core.test.cjs
+
+      - name: Validate output
+        run: |
+          file build/ChessHints.dylib
+          lipo -verify_arch arm64 build/ChessHints.dylib
+          codesign --verify --verbose=2 build/ChessHints.dylib
+          otool -L build/ChessHints.dylib
+          python3 -m py_compile tools/*.py
+          test -s build/ChessHints.bundle/panel.html
+
+      - name: Package addition (not a Chess.com IPA)
+        run: |
+          mkdir -p build/ChessHints-addon/tools build/ChessHints-addon/build
+          cp build/ChessHints.dylib build/ChessHints-addon/build/
+          cp -R build/ChessHints.bundle build/ChessHints-addon/build/
+          cp ARTIFACT.md build/ChessHints-addon/README.md
+          cp README.md build/ChessHints-addon/DETAILS.md
+          cp tools/package_ipa.py build/ChessHints-addon/tools/
+          cp tools/inspect_binary.py build/ChessHints-addon/tools/
+          curl --fail --location --retry 3 --max-time 180 \
+            https://codeload.github.com/nmrugg/stockfish.js/tar.gz/0d5dd7944f88c817c07a26bc4fb1905d5f9c46d6 \
+            --output build/ChessHints-addon/stockfish-v19.0.1-source.tar.gz
+          ditto -c -k --keepParent build/ChessHints-addon build/ChessHints-addon.zip
+          shasum -a 256 build/ChessHints-addon.zip > build/ChessHints-addon.zip.sha256
+
+      - name: Upload downloadable addition
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChessHints-addon-arm64
+          path: |
+            ChessHints/build/ChessHints-addon.zip
+            ChessHints/build/ChessHints-addon.zip.sha256
+          if-no-files-found: error
+          retention-days: 14

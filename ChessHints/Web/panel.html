@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; connect-src blob:; style-src 'unsafe-inline'">
+<style>
+:root{color-scheme:dark;font:14px -apple-system,BlinkMacSystemFont,sans-serif;color:#e4ebe8;background:#111916}
+*{box-sizing:border-box}body{margin:0;padding:10px}button,input,select{font:inherit;color:inherit;background:#25332d;border:1px solid #4b6357;border-radius:8px;padding:8px}
+button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #7fffc0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.row>*{min-width:0}
+#board{display:grid;grid-template-columns:repeat(8,1fr);width:200px;height:200px;margin:auto;position:relative}
+.square{display:grid;place-items:center;font-size:25px;line-height:1;background:#d7dfc9;color:#171b18;text-shadow:0 1px 1px #fff}
+.square.dark{background:#698571}.square.mark{box-shadow:inset 0 0 0 4px #24dcac}
+.piece-white{color:white;text-shadow:0 0 2px black,1px 1px 1px black}
+#move{font-size:24px;color:#8affc2;font-weight:bold}#status{font-size:12px;min-height:30px;color:#bccbc2;overflow-wrap:anywhere}
+label{display:flex;gap:5px;align-items:center}small{color:#b6c3bc}details{margin-top:12px}summary{cursor:pointer}
+textarea{width:100%;height:64px;background:#1a261f;color:#e4ebe8;border:1px solid #4b6357;border-radius:6px}
+#preview{color:#ffd27c;font-size:12px}#stats{font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="row">
+<button id="run">Начать</button><button id="retry">Повторить</button>
+<button id="flip" aria-label="Перевернуть мини-доску">↻</button>
+<button id="close" aria-label="Свернуть панель">−</button>
+</div>
+<div id="status" role="status">Ожидание доски…</div>
+<div id="preview"></div>
+<div class="row"><span id="move">—</span><span id="score">—</span></div>
+<div id="stats">Глубина — · узлов/с —</div>
+<div id="board" aria-label="Текущая позиция"></div>
+<details><summary>Настройки</summary>
+<div class="row"><label>Режим <select id="mode"><option value="preview">Предварительный</option><option value="turn">Реальная очередь</option></select></label></div>
+<div class="row"><label>Моя сторона <select id="side"><option value="auto">По перевороту доски</option><option value="w">Белые</option><option value="b">Чёрные</option></select></label></div>
+<div class="row"><label>Глубина <input id="depth" type="number" min="5" max="20" value="14" style="width:65px"></label>
+<label>Elo <input id="elo" type="number" min="1320" max="3190" placeholder="макс." style="width:85px"></label></div>
+<small>Elo — ограничение движка, не гарантия силы. Поиск до 15 секунд. Автоцвет по ориентации может ошибаться при ручном перевороте.</small>
+<div class="row"><label><input id="auto" type="checkbox" checked>Читать доску приложения</label></div>
+<textarea id="fen" aria-label="Полный FEN" placeholder="Полный FEN (6 полей)"></textarea>
+<button id="apply">Применить FEN</button>
+<p><small>Предварительный ход — гипотеза без будущего ответа соперника, не прогноз. Для анализа и разрешённых тренировок.</small></p>
+</details>
+<script>/*__CHESS__*/</script>
+<script>/*__CORE__*/</script>
+<script>
+'use strict';
+const engineSource = /*__ENGINE_JS__*/;
+const wasmBase64 = /*__ENGINE_WASM__*/;
+/*__PANEL_JS__*/
+</script>
+</body>
+</html>
