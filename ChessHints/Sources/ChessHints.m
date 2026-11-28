@@ -58,6 +58,16 @@ static NSString *CHFullFEN(UIView *board) {
     return [value isKindOfClass:NSString.class] ? [value copy] : nil;
 }
 
+// Swift bridge is linked into this dylib; no headers/modules from Chess.com needed.
+@interface CHSwiftBoardReader : NSObject
++ (NSDictionary *)snapshotForBoard:(UIView *)board;
+@end
+
+static BOOL CHIsModernBoard(UIView *view) {
+    Class cls = NSClassFromString(@"_TtC15SwiftChessBoard10ChessBoard");
+    return cls && [view isKindOfClass:cls];
+}
+
 @interface CHPassView : UIView
 @end
 @implementation CHPassView
@@ -73,8 +83,11 @@ static NSString *CHFullFEN(UIView *board) {
 @property(nonatomic, strong) WKWebView *web;
 @property(nonatomic, strong) UIButton *button;
 @property(nonatomic, strong) CAShapeLayer *arrow;
+@property(nonatomic, strong) CAShapeLayer *sourceHighlight;
+@property(nonatomic, strong) CAShapeLayer *destinationHighlight;
 @property(nonatomic, strong) NSTimer *timer;
 @property(nonatomic, weak) UIView *board;
+@property(nonatomic, weak) UIView *geometry;
 @property(nonatomic, weak) UIWindow *host;
 @property(nonatomic, copy) NSString *candidate;
 @property(nonatomic, copy) NSString *lastSnapshot;
@@ -108,7 +121,7 @@ static NSString *CHFullFEN(UIView *board) {
 - (void)pause {
     [self.timer invalidate];
     self.timer = nil;
-    self.arrow.path = nil;
+    [self clearHighlights];
     self.lastSnapshot = nil;
     [self send:@"window.ChessHints && window.ChessHints.pause()"];
 }
@@ -144,6 +157,16 @@ static NSString *CHFullFEN(UIView *board) {
     self.arrow.lineWidth = 7;
     self.arrow.lineCap = kCALineCapRound;
     self.arrow.lineJoin = kCALineJoinRound;
+    self.sourceHighlight = [CAShapeLayer layer];
+    self.sourceHighlight.fillColor = [UIColor colorWithRed:0.2 green:1 blue:0.6 alpha:0.18].CGColor;
+    self.sourceHighlight.strokeColor = [UIColor colorWithRed:0.3 green:1 blue:0.7 alpha:1].CGColor;
+    self.sourceHighlight.lineWidth = 3;
+    self.destinationHighlight = [CAShapeLayer layer];
+    self.destinationHighlight.fillColor = [UIColor colorWithRed:1 green:0.85 blue:0.2 alpha:0.28].CGColor;
+    self.destinationHighlight.strokeColor = [UIColor colorWithRed:1 green:0.85 blue:0.2 alpha:1].CGColor;
+    self.destinationHighlight.lineWidth = 3;
+    [self.overlay.layer addSublayer:self.sourceHighlight];
+    [self.overlay.layer addSublayer:self.destinationHighlight];
     [self.overlay.layer addSublayer:self.arrow];
 
     self.button = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -167,7 +190,7 @@ static NSString *CHFullFEN(UIView *board) {
     self.panel.hidden = YES;
     [self.overlay addSubview:self.panel];
     UILabel *handle = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, self.panel.bounds.size.width, 30)];
-    handle.text = @"Chess Hints  ·  перетащить";
+    handle.text = @"Chess Hints v2  ·  перетащить";
     handle.textAlignment = NSTextAlignmentCenter;
     handle.textColor = UIColor.whiteColor;
     handle.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
@@ -217,7 +240,7 @@ static NSString *CHFullFEN(UIView *board) {
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
     self.loaded = NO;
     self.lastSnapshot = nil;
-    self.arrow.path = nil;
+    [self clearHighlights];
     [webView reload];
 }
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action
@@ -229,7 +252,7 @@ static NSString *CHFullFEN(UIView *board) {
 - (void)findBoard:(UIView *)root best:(UIView * __strong *)best area:(CGFloat *)area {
     if (root == self.overlay || root.hidden || root.alpha < 0.05) return;
     Class cls = NSClassFromString(@"CHBoardView");
-    if (cls && [root isKindOfClass:cls]) {
+    if ((cls && [root isKindOfClass:cls]) || CHIsModernBoard(root)) {
         CGRect rect = [root convertRect:root.bounds toView:self.host];
         CGFloat visible = CGRectGetWidth(CGRectIntersection(rect, self.host.bounds)) *
                           CGRectGetHeight(CGRectIntersection(rect, self.host.bounds));
@@ -259,12 +282,25 @@ static NSString *CHFullFEN(UIView *board) {
     CGFloat area = 0;
     [self findBoard:window best:&best area:&area];
     NSString *fen = nil;
+    NSString *adapter = @"";
+    UIView *geometry = best;
     NSString *status = @"Нет поддерживаемой доски. Можно ввести FEN вручную.";
+    self.draggingBoard = NO;
     @try {
-        if (best && !CHBool(best, @"is960")) {
+        if (best && CHIsModernBoard(best)) {
+            NSDictionary *snapshot = [CHSwiftBoardReader snapshotForBoard:best];
+            if ([snapshot[@"fen"] isKindOfClass:NSString.class]) fen = snapshot[@"fen"];
+            self.flipped = [snapshot[@"flipped"] boolValue];
+            self.draggingBoard = [snapshot[@"busy"] boolValue];
+            if ([snapshot[@"geometry"] isKindOfClass:UIView.class]) geometry = snapshot[@"geometry"];
+            adapter = snapshot[@"adapter"] ?: @"SwiftChessBoard v2";
+            status = snapshot[@"status"] ?: @"Ожидание окончания анимации SwiftChessBoard…";
+            if (self.draggingBoard) fen = nil;
+        } else if (best && !CHBool(best, @"is960")) {
             self.draggingBoard = CHBool(best, @"touchesBegan") || CHBool(best, @"isAnimatingMove");
             if (!self.draggingBoard) fen = CHFullFEN(best);
             self.flipped = CHBool(best, @"isFlipped");
+            adapter = @"CHBoardView";
             status = self.draggingBoard ? @"Ожидание окончания хода…" : @"Адаптер FEN не вернул позицию.";
         } else if (best) {
             status = @"Chess960 не поддерживается.";
@@ -273,6 +309,7 @@ static NSString *CHFullFEN(UIView *board) {
         status = @"Адаптер несовместим с этой доской. Используйте ручной FEN.";
         NSLog(@"[ChessHints] Adapter: %@", exception.name);
     }
+    self.geometry = geometry;
     if (self.board != best) {
         self.board = best;
         self.candidate = nil;
@@ -284,33 +321,51 @@ static NSString *CHFullFEN(UIView *board) {
     BOOL stable = fen && [self.candidate isEqual:key];
     self.candidate = key;
     NSDictionary *snapshot = stable
-        ? @{@"fen": fen, @"source": key, @"flipped": @(self.flipped)}
-        : @{@"fen": NSNull.null, @"status": fen ? @"Проверка позиции…" : status};
+        ? @{@"fen": fen, @"source": key, @"flipped": @(self.flipped), @"adapter": adapter}
+        : @{@"fen": NSNull.null, @"status": fen ? @"Проверка позиции…" : status,
+            @"adapter": adapter};
     NSData *data = [NSJSONSerialization dataWithJSONObject:snapshot options:0 error:nil];
     NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     if (self.loaded && ![json isEqual:self.lastSnapshot]) {
         self.lastSnapshot = json;
         [self send:[NSString stringWithFormat:@"window.ChessHints.update(%@)", json]];
     }
-    if (!stable || ![fen isEqual:self.moveFEN]) self.arrow.path = nil;
+    if (!stable || ![fen isEqual:self.moveFEN]) [self clearHighlights];
     else [self drawArrow];
 }
+- (void)clearHighlights {
+    self.arrow.path = nil;
+    self.sourceHighlight.path = nil;
+    self.destinationHighlight.path = nil;
+}
 - (void)drawArrow {
-    if (!self.board || self.move.length < 4 || self.draggingBoard) {
-        self.arrow.path = nil;
+    if (!self.geometry || self.move.length < 4 || self.draggingBoard) {
+        [self clearHighlights];
         return;
     }
-    CGRect rect = [self.board convertRect:self.board.bounds toView:self.overlay];
+    CGRect rect = [self.geometry convertRect:self.geometry.bounds toView:self.overlay];
     CGPoint points[2];
     for (NSUInteger i = 0; i < 2; i++) {
         int file = [self.move characterAtIndex:i * 2] - 'a';
         int rank = [self.move characterAtIndex:i * 2 + 1] - '1';
-        if (file < 0 || file > 7 || rank < 0 || rank > 7) return;
+        if (file < 0 || file > 7 || rank < 0 || rank > 7) {
+            [self clearHighlights];
+            return;
+        }
         CGFloat x = self.flipped ? 7 - file : file;
         CGFloat y = self.flipped ? rank : 7 - rank;
         points[i] = CGPointMake(rect.origin.x + (x + 0.5) * rect.size.width / 8,
                                 rect.origin.y + (y + 0.5) * rect.size.height / 8);
     }
+    CGFloat width = rect.size.width / 8, height = rect.size.height / 8;
+    CGRect from = CGRectMake(points[0].x - width / 2 + 2, points[0].y - height / 2 + 2,
+                              width - 4, height - 4);
+    CGRect to = CGRectMake(points[1].x - width / 2 + 2, points[1].y - height / 2 + 2,
+                            width - 4, height - 4);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    self.sourceHighlight.path = [UIBezierPath bezierPathWithRoundedRect:from cornerRadius:5].CGPath;
+    self.destinationHighlight.path = [UIBezierPath bezierPathWithRoundedRect:to cornerRadius:5].CGPath;
     CGFloat angle = atan2(points[1].y - points[0].y, points[1].x - points[0].x);
     UIBezierPath *path = [UIBezierPath bezierPath];
     [path moveToPoint:points[0]];
@@ -321,6 +376,7 @@ static NSString *CHFullFEN(UIView *board) {
                                          points[1].y - 17 * sin(angle + i * 0.5))];
     }
     self.arrow.path = path.CGPath;
+    [CATransaction commit];
 }
 - (void)userContentController:(WKUserContentController *)controller
      didReceiveScriptMessage:(WKScriptMessage *)message {
@@ -329,7 +385,7 @@ static NSString *CHFullFEN(UIView *board) {
     if ([body[@"type"] isEqual:@"move"]) {
         self.move = [body[@"move"] isKindOfClass:NSString.class] ? body[@"move"] : nil;
         self.moveFEN = [body[@"fen"] isKindOfClass:NSString.class] ? body[@"fen"] : nil;
-        if (!self.move) self.arrow.path = nil;
+        if (!self.move) [self clearHighlights];
     } else if ([body[@"type"] isEqual:@"close"]) {
         if (self.expanded) [self toggle];
     }

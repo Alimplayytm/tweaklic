@@ -45,6 +45,13 @@ jobs:
       - name: Test chess rules and search lifecycle
         run: node --test tests/core.test.cjs
 
+      - name: Test Swift model reflection and full FEN conversion
+        run: |
+          xcrun swiftc -swift-version 5 -warnings-as-errors \
+            Sources/ReflectionPosition.swift tests/ReflectionPositionTests.swift \
+            -o build/reflection-tests
+          build/reflection-tests
+
       - name: Validate output
         run: |
           file build/ChessHints.dylib

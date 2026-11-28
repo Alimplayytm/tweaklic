@@ -119,6 +119,7 @@ function setPosition(fen) {
 window.ChessHints = {
   update(snapshot) {
     model = snapshot;
+    $('adapter').textContent = snapshot.adapter || '';
     if (!$('auto').checked) return;
     const key = snapshot.fen ? `${snapshot.source}|${snapshot.flipped}` : null;
     if (key && key === source) return;
