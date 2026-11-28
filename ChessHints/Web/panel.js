@@ -4,9 +4,15 @@ const native = body => window.webkit?.messageHandlers?.hints?.postMessage(body);
 let running = false, foreground = true, actual = null, searched = null;
 let generation = 0, source = null, miniFlipped = false, lastMove = null, model = null;
 let assets = null;
-const pieces = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' };
+const pieces = {
+  w: { p: '♙', n: '♘', b: '♗', r: '♖', q: '♕', k: '♔' },
+  b: { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' },
+};
+const nativeAvailable = Boolean(window.webkit?.messageHandlers?.hints);
+const engineName = nativeAvailable ? 'Stockfish 19 Lite · Native' : 'Stockfish 19 Lite · WASM';
 
 function createWorker() {
+  if (nativeAvailable) return new HintsCore.NativeTransport(native);
   if (!assets) {
     const binary = atob(wasmBase64);
     const bytes = new Uint8Array(binary.length);
@@ -45,7 +51,7 @@ function renderBoard() {
     cell.className = `square${(file + rank) % 2 === 0 ? ' dark' : ''}`;
     if (piece?.color === 'w') cell.classList.add('piece-white');
     if (lastMove && [lastMove.from, lastMove.to].includes(square)) cell.classList.add('mark');
-    cell.textContent = piece ? pieces[piece.type] : '';
+    cell.textContent = piece ? pieces[piece.color][piece.type] + '\uFE0E' : '';
     cell.setAttribute('aria-label', `${square} ${piece ? piece.color + piece.type : ''}`);
     board.append(cell);
   }
@@ -70,7 +76,7 @@ function analyse() {
   const token = generation;
   const depth = Math.max(5, Math.min(20, Number($('depth').value) || 14));
   const elo = $('elo').value ? Math.max(1320, Math.min(3190, Number($('elo').value) || 1320)) : null;
-  $('status').textContent = 'Stockfish 19 Lite · расчёт…';
+  $('status').textContent = `${engineName} · расчёт…`;
   $('preview').textContent = position.preview ? 'Предварительный вариант — ответ соперника НЕ учтён' : '';
   const valid = () => token === generation && running && foreground;
   engine.request({
@@ -88,7 +94,7 @@ function analyse() {
       if (!showMove(move, position)) {
         clearSuggestion();
         $('status').textContent = 'Движок не вернул допустимый ход.';
-      } else $('status').textContent = 'Stockfish 19 Lite · готово';
+      } else $('status').textContent = `${engineName} · готово`;
     },
   });
 }
@@ -117,6 +123,7 @@ function setPosition(fen) {
   if (!running) $('status').textContent = 'Позиция получена. Нажмите «Начать».';
 }
 window.ChessHints = {
+  nativeLine(id, line) { HintsCore.NativeTransport.receive(id, line); },
   update(snapshot) {
     model = snapshot;
     $('adapter').textContent = snapshot.adapter || '';

@@ -16,7 +16,7 @@ jobs:
   build:
     name: iOS ARM64 library and offline resources
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: ChessHints
@@ -52,6 +52,13 @@ jobs:
             -o build/reflection-tests
           build/reflection-tests
 
+      - name: Test real native Stockfish search and cancellation
+        run: |
+          python3 tools/build_native_engine.py --target macos
+          xcrun clang++ -std=c++17 -pthread tests/NativeEngineTests.cpp \
+            build/native-macos/libStockfishLite.a -o build/native-engine-tests
+          build/native-engine-tests
+
       - name: Validate output
         run: |
           file build/ChessHints.dylib
@@ -70,6 +77,8 @@ jobs:
           cp README.md build/ChessHints-addon/DETAILS.md
           cp tools/package_ipa.py build/ChessHints-addon/tools/
           cp tools/inspect_binary.py build/ChessHints-addon/tools/
+          mkdir -p build/ChessHints-addon/integration-source
+          cp -R Sources tools Makefile build/ChessHints-addon/integration-source/
           curl --fail --location --retry 3 --max-time 180 \
             https://codeload.github.com/nmrugg/stockfish.js/tar.gz/0d5dd7944f88c817c07a26bc4fb1905d5f9c46d6 \
             --output build/ChessHints-addon/stockfish-v19.0.1-source.tar.gz

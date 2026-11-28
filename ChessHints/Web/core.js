@@ -44,6 +44,31 @@ const HintsCore = (() => {
       move: line.match(/\bpv ([a-h][1-8][a-h][1-8][qrbn]?)/)?.[1] || null };
   }
 
+  const nativeSessions = new Map();
+  let nativeSerial = 0;
+  class NativeTransport {
+    constructor(send) {
+      this.id = `${Date.now()}-${++nativeSerial}`;
+      this.send = send;
+      nativeSessions.set(this.id, this);
+    }
+    postMessage(command) {
+      if (nativeSessions.has(this.id)) {
+        this.send({ type: 'uci', engineID: this.id, command });
+      }
+    }
+    terminate() {
+      nativeSessions.delete(this.id);
+      this.send({ type: 'uciClose', engineID: this.id });
+    }
+    static receive(id, line) {
+      const session = nativeSessions.get(id);
+      if (!session || typeof line !== 'string') return;
+      if (line.startsWith('CHERROR ')) session.onerror?.({ message: line.slice(8) });
+      else session.onmessage?.({ data: line });
+    }
+  }
+
   // One UCI search at a time. Stop is a handshake: do not send a new "go"
   // until bestmove from the discarded search arrives.
   class Engine {
@@ -66,8 +91,8 @@ const HintsCore = (() => {
           if (this.worker !== worker) return;
           for (const line of String(event.data).split(/\r?\n/)) this.line(line);
         };
-        worker.onerror = () => {
-          if (this.worker === worker) this.fail('Ошибка Stockfish/WASM. Нажмите «Повторить».');
+        worker.onerror = error => {
+          if (this.worker === worker) this.fail(error?.message || 'Ошибка Stockfish. Нажмите «Повторить».');
         };
         worker.onmessageerror = () => {
           if (this.worker === worker) this.fail('Повреждённое сообщение Stockfish.');
@@ -141,6 +166,6 @@ const HintsCore = (() => {
       this.onError(message);
     }
   }
-  return { position, legalMove, info, Engine };
+  return { position, legalMove, info, Engine, NativeTransport };
 })();
 if (typeof module !== 'undefined') module.exports = HintsCore;

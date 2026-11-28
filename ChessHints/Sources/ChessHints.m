@@ -4,6 +4,7 @@
 #import <objc/runtime.h>
 #import <math.h>
 #import <string.h>
+#import "NativeStockfish.h"
 
 // No Substrate, private entitlements, code patching or app-engine interference.
 // These signatures were recovered from Chess 4.10.40 (25015).
@@ -86,6 +87,8 @@ static BOOL CHIsModernBoard(UIView *view) {
 @property(nonatomic, strong) CAShapeLayer *sourceHighlight;
 @property(nonatomic, strong) CAShapeLayer *destinationHighlight;
 @property(nonatomic, strong) NSTimer *timer;
+@property(nonatomic, strong) CHNativeStockfish *nativeEngine;
+@property(nonatomic, copy) NSString *nativeEngineID;
 @property(nonatomic, weak) UIView *board;
 @property(nonatomic, weak) UIView *geometry;
 @property(nonatomic, weak) UIWindow *host;
@@ -124,6 +127,9 @@ static BOOL CHIsModernBoard(UIView *view) {
     [self clearHighlights];
     self.lastSnapshot = nil;
     [self send:@"window.ChessHints && window.ChessHints.pause()"];
+    [self.nativeEngine close];
+    self.nativeEngine = nil;
+    self.nativeEngineID = nil;
 }
 - (void)send:(NSString *)javascript {
     if (self.loaded) [self.web evaluateJavaScript:javascript completionHandler:nil];
@@ -190,7 +196,7 @@ static BOOL CHIsModernBoard(UIView *view) {
     self.panel.hidden = YES;
     [self.overlay addSubview:self.panel];
     UILabel *handle = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, self.panel.bounds.size.width, 30)];
-    handle.text = @"Chess Hints v2  ·  перетащить";
+    handle.text = @"Chess Hints v3  ·  перетащить";
     handle.textAlignment = NSTextAlignmentCenter;
     handle.textColor = UIColor.whiteColor;
     handle.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
@@ -238,6 +244,9 @@ static BOOL CHIsModernBoard(UIView *view) {
     self.lastSnapshot = nil;
 }
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
+    [self.nativeEngine close];
+    self.nativeEngine = nil;
+    self.nativeEngineID = nil;
     self.loaded = NO;
     self.lastSnapshot = nil;
     [self clearHighlights];
@@ -382,7 +391,36 @@ static BOOL CHIsModernBoard(UIView *view) {
      didReceiveScriptMessage:(WKScriptMessage *)message {
     if (!message.frameInfo.isMainFrame || ![message.body isKindOfClass:NSDictionary.class]) return;
     NSDictionary *body = message.body;
-    if ([body[@"type"] isEqual:@"move"]) {
+    if ([body[@"type"] isEqual:@"uci"]) {
+        NSString *identifier = body[@"engineID"];
+        NSString *command = body[@"command"];
+        if (![identifier isKindOfClass:NSString.class] || identifier.length > 64 ||
+            ![command isKindOfClass:NSString.class] || command.length > 4096) return;
+        if (![self.nativeEngineID isEqual:identifier]) {
+            [self.nativeEngine close];
+            self.nativeEngineID = identifier;
+            NSString *engineID = [identifier copy];
+            __weak CHHints *weakSelf = self;
+            self.nativeEngine = [[CHNativeStockfish alloc] initWithOutput:^(NSString *line) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    CHHints *owner = weakSelf;
+                    if (!owner || ![owner.nativeEngineID isEqual:engineID]) return;
+                    NSData *data = [NSJSONSerialization dataWithJSONObject:@[engineID, line]
+                                                                   options:0 error:nil];
+                    NSString *arguments = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+                    [owner send:[NSString stringWithFormat:
+                        @"window.ChessHints && window.ChessHints.nativeLine(...%@)", arguments]];
+                });
+            }];
+        }
+        [self.nativeEngine send:command];
+    } else if ([body[@"type"] isEqual:@"uciClose"]) {
+        if ([body[@"engineID"] isEqual:self.nativeEngineID]) {
+            [self.nativeEngine close];
+            self.nativeEngine = nil;
+            self.nativeEngineID = nil;
+        }
+    } else if ([body[@"type"] isEqual:@"move"]) {
         self.move = [body[@"move"] isKindOfClass:NSString.class] ? body[@"move"] : nil;
         self.moveFEN = [body[@"fen"] isKindOfClass:NSString.class] ? body[@"fen"] : nil;
         if (!self.move) [self clearHighlights];

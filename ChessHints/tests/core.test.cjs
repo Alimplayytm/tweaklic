@@ -73,3 +73,21 @@ test('dispose during engine startup prevents late queued searches', () => {
   worker.onmessage({ data: 'uciok\nreadyok' });
   assert.deepEqual(commands, ['uci']);
 });
+
+test('native transport routes UCI and ignores closed-session output', () => {
+  const sent = [], received = [], errors = [];
+  const transport = new core.NativeTransport(body => sent.push(body));
+  transport.onmessage = event => received.push(event.data);
+  transport.onerror = event => errors.push(event.message);
+  transport.postMessage('uci');
+  assert.equal(sent[0].type, 'uci');
+  core.NativeTransport.receive(transport.id, 'uciok');
+  core.NativeTransport.receive(transport.id, 'CHERROR missing net');
+  assert.deepEqual(received, ['uciok']);
+  assert.deepEqual(errors, ['missing net']);
+  transport.terminate();
+  core.NativeTransport.receive(transport.id, 'bestmove e2e4');
+  transport.postMessage('go depth 8');
+  assert.equal(sent.at(-1).type, 'uciClose');
+  assert.deepEqual(received, ['uciok']);
+});
