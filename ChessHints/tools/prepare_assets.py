@@ -66,7 +66,7 @@ def prepare():
     (bundle / 'panel.html').write_text(html, encoding='utf-8')
     licenses = {
         'LICENSE-chess-js.txt': 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/LICENSE',
-        'LICENSE-stockfish.txt': 'https://www.gnu.org/licenses/gpl-3.0.txt',
+        'LICENSE-stockfish.txt': 'https://raw.githubusercontent.com/nmrugg/stockfish.js/0d5dd7944f88c817c07a26bc4fb1905d5f9c46d6/Copying.txt',
     }
     for name, url in licenses.items():
         path = bundle / name
