@@ -48,7 +48,7 @@ jobs:
       - name: Validate output
         run: |
           file build/ChessHints.dylib
-          lipo -verify_arch arm64 build/ChessHints.dylib
+          lipo build/ChessHints.dylib -verify_arch arm64
           codesign --verify --verbose=2 build/ChessHints.dylib
           otool -L build/ChessHints.dylib
           python3 -m py_compile tools/*.py
